@@ -1,0 +1,1782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B+ Tree Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #151820;
+    --surface2: #1c2030;
+    --border: #2a3045;
+    --accent: #5b8dee;
+    --accent3: #5be8b4;
+    --accent4: #e8c55b;
+    --text: #e8ecf4;
+    --text2: #7a85a0;
+    --delete-color: #e85b5b;
+  }
+
+  /* ── Theme dot switcher ── */
+  .theme-switcher { display:flex; gap:5px; align-items:center; }
+  .theme-lbl { font-size:10px; color:var(--text2); letter-spacing:1px; text-transform:uppercase; margin-right:2px; }
+  .theme-dot {
+    width:20px; height:20px; border-radius:50%;
+    border:2px solid transparent; cursor:pointer;
+    transition:transform .15s, border-color .15s;
+    flex-shrink:0;
+  }
+  .theme-dot:hover { transform:scale(1.2); }
+  .theme-dot.active { border-color:var(--text) !important; box-shadow:0 0 0 2px var(--accent); }
+  .theme-dot[data-t="dark"]   { background:radial-gradient(circle at 35% 35%,#2a3045,#0d0f14); border-color:#2a3045; }
+  .theme-dot[data-t="light"]  { background:radial-gradient(circle at 35% 35%,#ffffff,#dde3ee); border-color:#b0bac8; }
+  .theme-dot[data-t="sepia"]  { background:radial-gradient(circle at 35% 35%,#f5e6c8,#ede0c4); border-color:#c8b89a; }
+  .theme-dot[data-t="forest"] { background:radial-gradient(circle at 35% 35%,#1a3d2a,#0d1f16); border-color:#1a3d2a; }
+  .theme-dot[data-t="ocean"]  { background:radial-gradient(circle at 35% 35%,#0d2a44,#060f1e); border-color:#0d2a44; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(91,141,238,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(91,141,238,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px 20px;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .logo h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+
+  .logo span {
+    font-size: 11px;
+    color: var(--text2);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .badge {
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  /* Controls panel */
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .ctrl-group {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ctrl-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text2);
+    font-weight: 600;
+  }
+
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .num-input {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px 10px;
+    width: 64px;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .num-input:focus {
+    border-color: var(--accent);
+  }
+
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+  .icon-btn {
+    width: 30px; height: 30px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text2);
+    cursor: pointer;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    line-height: 1;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .icon-btn:hover {
+    background: var(--border);
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
+  .btn {
+    padding: 7px 16px;
+    border: none;
+    border-radius: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: #7aaaff; transform: translateY(-1px); }
+
+  .btn-success {
+    background: #1a3d1a;
+    color: var(--accent3);
+    border: 1px solid var(--accent3);
+  }
+  .btn-success:hover { background: #234d23; transform: translateY(-1px); }
+
+  .btn-danger {
+    background: #3d1a1a;
+    color: var(--delete-color);
+    border: 1px solid var(--delete-color);
+  }
+  .btn-danger:hover { background: #4d2323; transform: translateY(-1px); }
+
+  .btn-warn {
+    background: #3d341a;
+    color: var(--accent4);
+    border: 1px solid var(--accent4);
+  }
+  .btn-warn:hover { background: #4d4223; transform: translateY(-1px); }
+
+  .btn-neutral {
+    background: var(--surface2);
+    color: var(--text2);
+    border: 1px solid var(--border);
+  }
+  .btn-neutral:hover { background: var(--border); color: var(--text); transform: translateY(-1px); }
+
+  .btn-export {
+    background: linear-gradient(135deg, #5b8dee22, #5be8b422);
+    color: var(--accent3);
+    border: 1px solid var(--accent3);
+  }
+  .btn-export:hover { background: linear-gradient(135deg, #5b8dee44, #5be8b444); transform: translateY(-1px); }
+
+  /* Order selector */
+  .order-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .order-btn {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface2);
+    color: var(--text2);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .order-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .order-btn:hover:not(.active) {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  /* Status bar */
+  .status-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    min-height: 42px;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--text2);
+  }
+  .status-dot.ok { background: var(--accent3); box-shadow: 0 0 6px var(--accent3); }
+  .status-dot.warn { background: var(--accent4); box-shadow: 0 0 6px var(--accent4); }
+  .status-dot.err { background: var(--delete-color); box-shadow: 0 0 6px var(--delete-color); }
+  .status-dot.info { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+  #status-text { color: var(--text); flex: 1; }
+
+  .stats {
+    display: flex;
+    gap: 16px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  .stat-val {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .stat-lbl {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text2);
+  }
+
+  /* Canvas area */
+  .canvas-wrap {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: auto;
+    min-height: 420px;
+    position: relative;
+    margin-bottom: 16px;
+  }
+
+  #tree-canvas {
+    display: block;
+    min-width: 100%;
+    min-height: 420px;
+  }
+
+  /* Empty state */
+  .empty-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    pointer-events: none;
+  }
+
+  .empty-icon {
+    font-size: 48px;
+    opacity: 0.2;
+  }
+
+  .empty-text {
+    font-size: 13px;
+    color: var(--text2);
+    text-align: center;
+  }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 16px;
+    font-size: 11px;
+    color: var(--text2);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .legend-box {
+    width: 14px; height: 14px;
+    border-radius: 3px;
+    border: 2px solid;
+  }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 11px;
+    color: var(--text);
+    pointer-events: none;
+    z-index: 999;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .tooltip.show { opacity: 1; }
+
+  /* History */
+  .history-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+
+  .history-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text2);
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+
+  .history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .history-item {
+    font-size: 11px;
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+
+  .history-time { color: var(--text2); flex-shrink: 0; }
+  .history-op {
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+  .op-insert { background: #1a3d1a; color: var(--accent3); }
+  .op-delete { background: #3d1a1a; color: var(--delete-color); }
+  .op-search { background: #1a1f3d; color: var(--accent); }
+  .op-find   { background: #3d341a; color: var(--accent4); }
+  .op-reset  { background: #2a2a2a; color: var(--text2); }
+
+  .history-msg { color: var(--text); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text2); }
+
+  /* Animation for new nodes */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.9); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+
+  .ctrl-group.wide { grid-column: span 2; }
+
+  @media (max-width: 700px) {
+    .ctrl-group.wide { grid-column: span 1; }
+    .stats { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo">
+      <h1>B<sup style="font-size:14px;color:var(--accent)">+</sup> Tree</h1>
+      <span>Visualizer</span>
+      <div class="badge">Interactive</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <div class="theme-switcher">
+        <span class="theme-lbl">Theme</span>
+        <div class="theme-dot active" data-t="dark"   title="Dark (default)"  onclick="setTheme('dark',this)"></div>
+        <div class="theme-dot"        data-t="light"  title="Light (for Word)" onclick="setTheme('light',this)"></div>
+        <div class="theme-dot"        data-t="sepia"  title="Sepia"            onclick="setTheme('sepia',this)"></div>
+        <div class="theme-dot"        data-t="forest" title="Forest"           onclick="setTheme('forest',this)"></div>
+        <div class="theme-dot"        data-t="ocean"  title="Ocean"            onclick="setTheme('ocean',this)"></div>
+      </div>
+      <div style="width:1px;height:24px;background:var(--border);"></div>
+      <button class="btn btn-warn" onclick="playInsertions()">▶ Play</button>
+      <button class="btn btn-export" onclick="exportPNG()">⬇ Export PNG</button>
+      <button class="btn btn-danger" onclick="resetTree()">↺ Reset</button>
+    </div>
+  </header>
+
+  <div class="controls">
+    <!-- Order -->
+    <div class="ctrl-group">
+      <div class="ctrl-label">Tree Order (max keys/node)</div>
+      <div class="order-row">
+        <button class="order-btn active" onclick="setOrder(3,this)">3</button>
+        <button class="order-btn" onclick="setOrder(4,this)">4</button>
+        <button class="order-btn" onclick="setOrder(5,this)">5</button>
+        <button class="order-btn" onclick="setOrder(6,this)">6</button>
+        <button class="order-btn" onclick="setOrder(7,this)">7</button>
+      </div>
+    </div>
+
+    <!-- Insert -->
+    <div class="ctrl-group">
+      <div class="ctrl-label">Insert Key</div>
+      <div class="ctrl-row">
+        <button class="icon-btn" onclick="adj('ins',-1)">−</button>
+        <input class="num-input" id="ins-val" type="number" value="10" min="0" max="999" onkeydown="if(event.key==='Enter')insertKey()">
+        <button class="icon-btn" onclick="adj('ins',1)">+</button>
+        <button class="btn btn-success" onclick="insertKey()">Insert</button>
+      </div>
+    </div>
+
+    <!-- Delete -->
+    <div class="ctrl-group">
+      <div class="ctrl-label">Delete Key</div>
+      <div class="ctrl-row">
+        <button class="icon-btn" onclick="adj('del',-1)">−</button>
+        <input class="num-input" id="del-val" type="number" value="10" min="0" max="999" onkeydown="if(event.key==='Enter')deleteKey()">
+        <button class="icon-btn" onclick="adj('del',1)">+</button>
+        <button class="btn btn-danger" onclick="deleteKey()">Delete</button>
+      </div>
+    </div>
+
+    <!-- Search -->
+    <div class="ctrl-group">
+      <div class="ctrl-label">Search Key</div>
+      <div class="ctrl-row">
+        <button class="icon-btn" onclick="adj('srch',-1)">−</button>
+        <input class="num-input" id="srch-val" type="number" value="10" min="0" max="999" onkeydown="if(event.key==='Enter')searchKey()">
+        <button class="icon-btn" onclick="adj('srch',1)">+</button>
+        <button class="btn btn-primary" onclick="searchKey()">Search</button>
+      </div>
+    </div>
+
+    <!-- Range find -->
+    <div class="ctrl-group wide">
+      <div class="ctrl-label">Range Find</div>
+      <div class="ctrl-row">
+        <span style="font-size:11px;color:var(--text2)">From</span>
+        <button class="icon-btn" onclick="adj('rlo',-1)">−</button>
+        <input class="num-input" id="rlo-val" type="number" value="5" min="0" max="999">
+        <button class="icon-btn" onclick="adj('rlo',1)">+</button>
+        <span style="font-size:11px;color:var(--text2)">To</span>
+        <button class="icon-btn" onclick="adj('rhi',-1)">−</button>
+        <input class="num-input" id="rhi-val" type="number" value="20" min="0" max="999">
+        <button class="icon-btn" onclick="adj('rhi',1)">+</button>
+        <button class="btn btn-warn" onclick="findRange()">Find Range</button>
+        <button class="btn btn-neutral" onclick="clearHighlight()">Clear</button>
+      </div>
+    </div>
+
+    <!-- Batch Insert -->
+    <div class="ctrl-group wide">
+      <div class="ctrl-label">Batch Insert — ketik angka dipisah koma, spasi, atau Enter</div>
+      <div class="ctrl-row" style="flex-wrap:nowrap;gap:8px;">
+        <input
+          id="batch-val"
+          type="text"
+          placeholder="contoh: 46, 24, 89, 67, 25, 45..."
+          style="flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+                 color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;
+                 padding:7px 12px;outline:none;transition:border-color 0.2s;min-width:0;"
+          onfocus="this.style.borderColor='var(--accent)'"
+          onblur="this.style.borderColor='var(--border)'"
+          onkeydown="if(event.key==='Enter')insertBatch()">
+        <button class="btn btn-success" onclick="insertBatch()">Insert Batch</button>
+        <button class="btn btn-neutral" onclick="document.getElementById('batch-val').value=''">✕</button>
+      </div>
+    </div>
+
+    <!-- Random -->
+    <div class="ctrl-group">
+      <div class="ctrl-label">Random Insert</div>
+      <div class="ctrl-row">
+        <button class="icon-btn" onclick="adj('bulk',-1)">−</button>
+        <input class="num-input" id="bulk-val" type="number" value="8" min="1" max="30">
+        <button class="icon-btn" onclick="adj('bulk',1)">+</button>
+        <button class="btn btn-neutral" onclick="insertRandom()">Add Random</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">Ready — Insert keys to build the B+ Tree</span>
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-val" id="stat-keys">0</div>
+        <div class="stat-lbl">Keys</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val" id="stat-nodes">0</div>
+        <div class="stat-lbl">Nodes</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val" id="stat-height">0</div>
+        <div class="stat-lbl">Height</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val" id="stat-order">3</div>
+        <div class="stat-lbl">Order</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Canvas -->
+  <div class="canvas-wrap" id="canvas-wrap">
+    <canvas id="tree-canvas"></canvas>
+    <div class="empty-state" id="empty-state">
+      <div class="empty-icon">🌳</div>
+      <div class="empty-text">Tree is empty<br><span style="font-size:10px;opacity:0.6">Insert a key to get started</span></div>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-box" style="background:#1a1f2d;border-color:#3a4a7a"></div>
+      <span>Inner Node</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-box" style="background:#1a2d1a;border-color:#3a7a3a"></div>
+      <span>Leaf Node</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-box" style="background:#3d341a;border-color:#e8c55b"></div>
+      <span>Highlighted / Found</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-box" style="background:#1a2d3d;border-color:#5be8b4"></div>
+      <span>Range Result</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-box" style="background:#2d1a1a;border-color:#e85b5b"></div>
+      <span>Not Found</span>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="history-panel">
+    <div class="history-title">Operation History</div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ==============================
+//  Theme Engine
+// ==============================
+
+const THEMES = {
+  dark: {
+    name: 'Dark',
+    css: {
+      '--bg': '#0d0f14', '--surface': '#151820', '--surface2': '#1c2030',
+      '--border': '#2a3045', '--accent': '#5b8dee', '--accent3': '#5be8b4',
+      '--accent4': '#e8c55b', '--text': '#e8ecf4', '--text2': '#7a85a0',
+      '--delete-color': '#e85b5b',
+    },
+    canvas: {
+      bg: '#0d0f14',
+      gridLine: 'rgba(91,141,238,0.04)',
+      connLine: 'rgba(91,141,238,0.35)',
+      connArrow: 'rgba(91,141,238,0.45)',
+      leafChain: 'rgba(91,232,180,0.3)',
+      leafArrow: 'rgba(91,232,180,0.4)',
+      leafBg: '#1a2d1a', leafBorder: '#3a7a3a', leafKey: '#5be87a',
+      innerBg: '#1a1f2d', innerBorder: '#3a4a7a', innerKey: '#5b8dee',
+      hlBg: '#2d2510', hlBorder: '#e8c55b',
+      notfoundBg: '#2d1a1a', notfoundBorder: '#e85b5b',
+      hlKeyBg_search: 'rgba(232,197,91,0.25)',  hlKeyColor_search: '#e8c55b',
+      hlKeyBg_range:  'rgba(91,232,180,0.18)',  hlKeyColor_range:  '#5be8b4',
+      hlKeyBg_nf:     'rgba(232,91,91,0.2)',    hlKeyColor_nf:     '#e85b5b',
+      keyBgNormal: 'rgba(255,255,255,0.04)',
+      divider: 'rgba(255,255,255,0.06)',
+      nodeLabel: 'rgba(255,255,255,0.18)',
+      shadow: 'rgba(0,0,0,0.4)', shadowHl: 'rgba(232,197,91,0.3)',
+      exportBg: '#0d0f14', exportText: '#e8ecf4', exportSub: '#7a85a0',
+    }
+  },
+  light: {
+    name: 'Light',
+    css: {
+      '--bg': '#f0f3f8', '--surface': '#ffffff', '--surface2': '#e8edf5',
+      '--border': '#c8d0e0', '--accent': '#2563eb', '--accent3': '#059669',
+      '--accent4': '#d97706', '--text': '#1a2030', '--text2': '#5a6480',
+      '--delete-color': '#dc2626',
+    },
+    canvas: {
+      bg: '#f8fafc',
+      gridLine: 'rgba(37,99,235,0.05)',
+      connLine: 'rgba(37,99,235,0.4)',
+      connArrow: 'rgba(37,99,235,0.5)',
+      leafChain: 'rgba(5,150,105,0.35)',
+      leafArrow: 'rgba(5,150,105,0.5)',
+      leafBg: '#ecfdf5', leafBorder: '#6ee7b7', leafKey: '#065f46',
+      innerBg: '#eff6ff', innerBorder: '#93c5fd', innerKey: '#1d4ed8',
+      hlBg: '#fef9c3', hlBorder: '#d97706',
+      notfoundBg: '#fef2f2', notfoundBorder: '#dc2626',
+      hlKeyBg_search: 'rgba(217,119,6,0.15)',   hlKeyColor_search: '#92400e',
+      hlKeyBg_range:  'rgba(5,150,105,0.12)',   hlKeyColor_range:  '#065f46',
+      hlKeyBg_nf:     'rgba(220,38,38,0.12)',   hlKeyColor_nf:     '#991b1b',
+      keyBgNormal: 'rgba(0,0,0,0.04)',
+      divider: 'rgba(0,0,0,0.08)',
+      nodeLabel: 'rgba(0,0,0,0.22)',
+      shadow: 'rgba(0,0,0,0.12)', shadowHl: 'rgba(217,119,6,0.25)',
+      exportBg: '#ffffff', exportText: '#1a2030', exportSub: '#5a6480',
+    }
+  },
+  sepia: {
+    name: 'Sepia',
+    css: {
+      '--bg': '#f5efe0', '--surface': '#fdf6e3', '--surface2': '#ede8d8',
+      '--border': '#c8b89a', '--accent': '#8b5e3c', '--accent3': '#2d7a4f',
+      '--accent4': '#b5860d', '--text': '#2d1f0e', '--text2': '#7a6048',
+      '--delete-color': '#c0392b',
+    },
+    canvas: {
+      bg: '#fdf6e3',
+      gridLine: 'rgba(139,94,60,0.06)',
+      connLine: 'rgba(139,94,60,0.4)',
+      connArrow: 'rgba(139,94,60,0.5)',
+      leafChain: 'rgba(45,122,79,0.35)',
+      leafArrow: 'rgba(45,122,79,0.5)',
+      leafBg: '#eaf5ed', leafBorder: '#7ec99a', leafKey: '#1a5c38',
+      innerBg: '#faebd7', innerBorder: '#c8a87a', innerKey: '#6b3d1e',
+      hlBg: '#fef3cd', hlBorder: '#b5860d',
+      notfoundBg: '#fdecea', notfoundBorder: '#c0392b',
+      hlKeyBg_search: 'rgba(181,134,13,0.18)',  hlKeyColor_search: '#7a5a00',
+      hlKeyBg_range:  'rgba(45,122,79,0.14)',   hlKeyColor_range:  '#1a5c38',
+      hlKeyBg_nf:     'rgba(192,57,43,0.12)',   hlKeyColor_nf:     '#922b21',
+      keyBgNormal: 'rgba(0,0,0,0.04)',
+      divider: 'rgba(0,0,0,0.07)',
+      nodeLabel: 'rgba(0,0,0,0.18)',
+      shadow: 'rgba(0,0,0,0.1)', shadowHl: 'rgba(181,134,13,0.2)',
+      exportBg: '#fdf6e3', exportText: '#2d1f0e', exportSub: '#7a6048',
+    }
+  },
+  forest: {
+    name: 'Forest',
+    css: {
+      '--bg': '#0a1a10', '--surface': '#0f2218', '--surface2': '#162d1e',
+      '--border': '#244d30', '--accent': '#4ade80', '--accent3': '#86efac',
+      '--accent4': '#fbbf24', '--text': '#d1fae5', '--text2': '#6b9e7a',
+      '--delete-color': '#f87171',
+    },
+    canvas: {
+      bg: '#0a1a10',
+      gridLine: 'rgba(74,222,128,0.04)',
+      connLine: 'rgba(74,222,128,0.3)',
+      connArrow: 'rgba(74,222,128,0.4)',
+      leafChain: 'rgba(134,239,172,0.3)',
+      leafArrow: 'rgba(134,239,172,0.4)',
+      leafBg: '#0f2d18', leafBorder: '#22543d', leafKey: '#4ade80',
+      innerBg: '#0a2010', innerBorder: '#1a4228', innerKey: '#86efac',
+      hlBg: '#2d2a0a', hlBorder: '#fbbf24',
+      notfoundBg: '#2d0a0a', notfoundBorder: '#f87171',
+      hlKeyBg_search: 'rgba(251,191,36,0.18)',  hlKeyColor_search: '#fbbf24',
+      hlKeyBg_range:  'rgba(74,222,128,0.2)',   hlKeyColor_range:  '#86efac',
+      hlKeyBg_nf:     'rgba(248,113,113,0.2)',  hlKeyColor_nf:     '#f87171',
+      keyBgNormal: 'rgba(255,255,255,0.04)',
+      divider: 'rgba(255,255,255,0.06)',
+      nodeLabel: 'rgba(255,255,255,0.15)',
+      shadow: 'rgba(0,0,0,0.5)', shadowHl: 'rgba(251,191,36,0.3)',
+      exportBg: '#0a1a10', exportText: '#d1fae5', exportSub: '#6b9e7a',
+    }
+  },
+  ocean: {
+    name: 'Ocean',
+    css: {
+      '--bg': '#060f1e', '--surface': '#0a1a2e', '--surface2': '#0e2240',
+      '--border': '#1a3a5c', '--accent': '#38bdf8', '--accent3': '#34d399',
+      '--accent4': '#fb923c', '--text': '#e0f2fe', '--text2': '#5a8aaa',
+      '--delete-color': '#f87171',
+    },
+    canvas: {
+      bg: '#060f1e',
+      gridLine: 'rgba(56,189,248,0.04)',
+      connLine: 'rgba(56,189,248,0.35)',
+      connArrow: 'rgba(56,189,248,0.45)',
+      leafChain: 'rgba(52,211,153,0.3)',
+      leafArrow: 'rgba(52,211,153,0.4)',
+      leafBg: '#0a2030', leafBorder: '#155e75', leafKey: '#22d3ee',
+      innerBg: '#081828', innerBorder: '#1e3a5f', innerKey: '#38bdf8',
+      hlBg: '#1a1500', hlBorder: '#fb923c',
+      notfoundBg: '#1a0800', notfoundBorder: '#f87171',
+      hlKeyBg_search: 'rgba(251,146,60,0.2)',   hlKeyColor_search: '#fb923c',
+      hlKeyBg_range:  'rgba(52,211,153,0.18)',  hlKeyColor_range:  '#34d399',
+      hlKeyBg_nf:     'rgba(248,113,113,0.2)',  hlKeyColor_nf:     '#f87171',
+      keyBgNormal: 'rgba(255,255,255,0.04)',
+      divider: 'rgba(255,255,255,0.06)',
+      nodeLabel: 'rgba(255,255,255,0.15)',
+      shadow: 'rgba(0,0,0,0.5)', shadowHl: 'rgba(251,146,60,0.3)',
+      exportBg: '#060f1e', exportText: '#e0f2fe', exportSub: '#5a8aaa',
+    }
+  }
+};
+
+let currentTheme = 'dark';
+let T = THEMES.dark.canvas;  // shorthand for canvas colors
+
+function setTheme(name, dotEl) {
+  // inject a <style> for body::before grid color from theme
+  let styleTag = document.getElementById('theme-grid-style');
+  if (!styleTag) { styleTag = document.createElement('style'); styleTag.id='theme-grid-style'; document.head.appendChild(styleTag); }
+  styleTag.textContent = `body::before { background-image: linear-gradient(${THEMES[name].canvas.gridLine} 1px, transparent 1px), linear-gradient(90deg, ${THEMES[name].canvas.gridLine} 1px, transparent 1px); }`;
+  currentTheme = name;
+  T = THEMES[name].canvas;
+  const th = THEMES[name];
+  const root = document.documentElement;
+  Object.entries(th.css).forEach(([k, v]) => root.style.setProperty(k, v));
+  document.querySelectorAll('.theme-dot').forEach(d => d.classList.remove('active'));
+  if (dotEl) dotEl.classList.add('active');
+  // also update body bg directly for canvas wrap area
+  document.body.style.background = th.css['--bg'];
+  render();
+}
+
+// ==============================
+//  B+ Tree Implementation
+// ==============================
+
+class BPlusTreeNode {
+  constructor(isLeaf = false) {
+    this.keys = [];
+    this.children = [];
+    this.isLeaf = isLeaf;
+    this.next = null;  // leaf linked list
+    this.id = Math.random().toString(36).slice(2);
+  }
+}
+
+class BPlusTree {
+  constructor(order = 3) {
+    this.order = order;  // max keys per node
+    this.root = new BPlusTreeNode(true);
+  }
+
+  get maxKeys() { return this.order - 1; }
+  get minKeys() { return Math.ceil(this.order / 2) - 1; }
+
+  // ---- Search ----
+  search(key) {
+    return this._searchNode(this.root, key);
+  }
+
+  _searchNode(node, key) {
+    if (node.isLeaf) {
+      const idx = node.keys.indexOf(key);
+      return idx !== -1 ? node : null;
+    }
+    let i = 0;
+    while (i < node.keys.length && key >= node.keys[i]) i++;
+    return this._searchNode(node.children[i], key);
+  }
+
+  // Path of nodes visited during search
+  searchPath(key) {
+    const path = [];
+    let node = this.root;
+    while (node) {
+      path.push(node);
+      if (node.isLeaf) break;
+      let i = 0;
+      while (i < node.keys.length && key >= node.keys[i]) i++;
+      node = node.children[i];
+    }
+    return path;
+  }
+
+  // Range search: returns all leaf nodes with keys in [lo, hi]
+  rangeSearch(lo, hi) {
+    const result = [];
+    let node = this.root;
+    while (!node.isLeaf) {
+      let i = 0;
+      while (i < node.keys.length && lo >= node.keys[i]) i++;
+      node = node.children[i];
+    }
+    while (node) {
+      for (const k of node.keys) {
+        if (k >= lo && k <= hi) result.push(k);
+        if (k > hi) return result;
+      }
+      node = node.next;
+    }
+    return result;
+  }
+
+  // ---- Insert ----
+  insert(key) {
+    const result = this._insertLeaf(this.root, key);
+    if (result) {
+      const newRoot = new BPlusTreeNode(false);
+      newRoot.keys = [result.midKey];
+      newRoot.children = [this.root, result.newNode];
+      this.root = newRoot;
+    }
+  }
+
+  _insertLeaf(node, key) {
+    if (node.isLeaf) {
+      if (node.keys.includes(key)) return null; // duplicate
+      let i = 0;
+      while (i < node.keys.length && node.keys[i] < key) i++;
+      node.keys.splice(i, 0, key);
+      if (node.keys.length > this.maxKeys) return this._splitLeaf(node);
+      return null;
+    }
+    // inner node
+    let i = 0;
+    while (i < node.keys.length && key >= node.keys[i]) i++;
+    const result = this._insertLeaf(node.children[i], key);
+    if (result) {
+      node.keys.splice(i, 0, result.midKey);
+      node.children.splice(i + 1, 0, result.newNode);
+      if (node.keys.length > this.maxKeys) return this._splitInner(node);
+    }
+    return null;
+  }
+
+  _splitLeaf(node) {
+    const mid = Math.ceil(node.keys.length / 2);
+    const newNode = new BPlusTreeNode(true);
+    newNode.keys = node.keys.splice(mid);
+    newNode.next = node.next;
+    node.next = newNode;
+    return { midKey: newNode.keys[0], newNode };
+  }
+
+  _splitInner(node) {
+    const mid = Math.floor(node.keys.length / 2);
+    const midKey = node.keys[mid];
+    const newNode = new BPlusTreeNode(false);
+    newNode.keys = node.keys.splice(mid + 1);
+    newNode.children = node.children.splice(mid + 1);
+    node.keys.splice(mid, 1);
+    return { midKey, newNode };
+  }
+
+  // ---- Delete ----
+  delete(key) {
+    const deleted = this._delete(this.root, key, null, -1);
+    if (this.root.keys.length === 0 && !this.root.isLeaf) {
+      this.root = this.root.children[0];
+    }
+    return deleted;
+  }
+
+  _delete(node, key, parent, parentIdx) {
+    if (node.isLeaf) {
+      const idx = node.keys.indexOf(key);
+      if (idx === -1) return false;
+      node.keys.splice(idx, 1);
+      // Fix parent separator key if needed
+      if (parent && parentIdx > 0 && node.keys.length > 0) {
+        // update separator in parent if we deleted the first key and it was used as separator
+      }
+      if (parent && node.keys.length < this.minKeys) {
+        this._fixLeaf(node, parent, parentIdx);
+      }
+      return true;
+    }
+    // inner node
+    let i = 0;
+    while (i < node.keys.length && key >= node.keys[i]) i++;
+    const deleted = this._delete(node.children[i], key, node, i);
+    // After deletion, fix separator keys in inner nodes
+    if (deleted) {
+      this._updateSeparatorKeys(node);
+      if (parent && node.keys.length < this.minKeys) {
+        this._fixInner(node, parent, parentIdx);
+      }
+    }
+    return deleted;
+  }
+
+  _updateSeparatorKeys(node) {
+    if (node.isLeaf) return;
+    for (let i = 0; i < node.keys.length; i++) {
+      // separator[i] should be the smallest key in children[i+1]
+      const minKey = this._getMin(node.children[i + 1]);
+      if (minKey !== undefined) node.keys[i] = minKey;
+    }
+  }
+
+  _getMin(node) {
+    if (!node) return undefined;
+    while (!node.isLeaf) node = node.children[0];
+    return node.keys[0];
+  }
+
+  _fixLeaf(node, parent, parentIdx) {
+    // Try borrow from right sibling
+    if (parentIdx < parent.children.length - 1) {
+      const right = parent.children[parentIdx + 1];
+      if (right.keys.length > this.minKeys) {
+        node.keys.push(right.keys.shift());
+        parent.keys[parentIdx] = right.keys[0];
+        return;
+      }
+    }
+    // Try borrow from left sibling
+    if (parentIdx > 0) {
+      const left = parent.children[parentIdx - 1];
+      if (left.keys.length > this.minKeys) {
+        node.keys.unshift(left.keys.pop());
+        parent.keys[parentIdx - 1] = node.keys[0];
+        return;
+      }
+    }
+    // Merge with sibling
+    if (parentIdx < parent.children.length - 1) {
+      // merge with right
+      const right = parent.children[parentIdx + 1];
+      node.keys = node.keys.concat(right.keys);
+      node.next = right.next;
+      parent.keys.splice(parentIdx, 1);
+      parent.children.splice(parentIdx + 1, 1);
+    } else {
+      // merge with left
+      const left = parent.children[parentIdx - 1];
+      left.keys = left.keys.concat(node.keys);
+      left.next = node.next;
+      parent.keys.splice(parentIdx - 1, 1);
+      parent.children.splice(parentIdx, 1);
+    }
+  }
+
+  _fixInner(node, parent, parentIdx) {
+    // Try borrow from right sibling
+    if (parentIdx < parent.children.length - 1) {
+      const right = parent.children[parentIdx + 1];
+      if (right.keys.length > this.minKeys) {
+        node.keys.push(parent.keys[parentIdx]);
+        parent.keys[parentIdx] = right.keys.shift();
+        node.children.push(right.children.shift());
+        return;
+      }
+    }
+    // Try borrow from left sibling
+    if (parentIdx > 0) {
+      const left = parent.children[parentIdx - 1];
+      if (left.keys.length > this.minKeys) {
+        node.keys.unshift(parent.keys[parentIdx - 1]);
+        parent.keys[parentIdx - 1] = left.keys.pop();
+        node.children.unshift(left.children.pop());
+        return;
+      }
+    }
+    // Merge
+    if (parentIdx < parent.children.length - 1) {
+      const right = parent.children[parentIdx + 1];
+      node.keys.push(parent.keys[parentIdx]);
+      node.keys = node.keys.concat(right.keys);
+      node.children = node.children.concat(right.children);
+      parent.keys.splice(parentIdx, 1);
+      parent.children.splice(parentIdx + 1, 1);
+    } else {
+      const left = parent.children[parentIdx - 1];
+      left.keys.push(parent.keys[parentIdx - 1]);
+      left.keys = left.keys.concat(node.keys);
+      left.children = left.children.concat(node.children);
+      parent.keys.splice(parentIdx - 1, 1);
+      parent.children.splice(parentIdx, 1);
+    }
+  }
+
+  // Stats
+  countNodes() {
+    let count = 0;
+    const queue = [this.root];
+    while (queue.length) {
+      const n = queue.shift();
+      count++;
+      if (!n.isLeaf) queue.push(...n.children);
+    }
+    return count;
+  }
+
+  countKeys() {
+    let count = 0;
+    let node = this.root;
+    while (!node.isLeaf) node = node.children[0];
+    while (node) { count += node.keys.length; node = node.next; }
+    return count;
+  }
+
+  height() {
+    let h = 0, node = this.root;
+    while (node) { h++; if (node.isLeaf) break; node = node.children[0]; }
+    return h;
+  }
+
+  getAllKeys() {
+    const keys = [];
+    let node = this.root;
+    while (!node.isLeaf) node = node.children[0];
+    while (node) { keys.push(...node.keys); node = node.next; }
+    return keys;
+  }
+}
+
+// ==============================
+//  Renderer
+// ==============================
+
+const canvas = document.getElementById('tree-canvas');
+const ctx = canvas.getContext('2d');
+
+let tree = new BPlusTree(3);
+let ORDER = 3;
+
+// Highlight state
+let highlightNodes = new Set();  // node ids
+let highlightKeys = new Map();   // nodeId -> Set<key>
+let highlightType = 'none';      // 'search','range','notfound'
+
+// Layout constants
+const NODE_PADDING_X = 14;
+const NODE_PADDING_Y = 10;
+const KEY_W = 36;
+const KEY_H = 28;
+const NODE_H = KEY_H + NODE_PADDING_Y * 2;
+const LEVEL_GAP = 70;
+const MIN_LEAF_GAP = 12;
+const CORNER = 8;
+
+function getTextMetrics() {
+  ctx.font = 'bold 13px JetBrains Mono, monospace';
+}
+
+function nodeWidth(node) {
+  return NODE_PADDING_X * 2 + Math.max(node.keys.length, 1) * KEY_W + (node.keys.length - 1) * 4;
+}
+
+// Layout: assign x,y to each node
+function layoutTree(root) {
+  const levels = [];
+  const queue = [{ node: root, level: 0 }];
+  while (queue.length) {
+    const { node, level } = queue.shift();
+    if (!levels[level]) levels[level] = [];
+    levels[level].push(node);
+    if (!node.isLeaf) node.children.forEach(c => queue.push({ node: c, level: level + 1 }));
+  }
+
+  // Bottom-up: leaves first, spread, then inner nodes centered over children
+  const pos = new Map();
+  const depth = levels.length;
+
+  // Leaves
+  const leafLevel = depth - 1;
+  let x = 20;
+  for (const node of levels[leafLevel]) {
+    const w = nodeWidth(node);
+    pos.set(node, { x, y: leafLevel * (NODE_H + LEVEL_GAP) + 20 });
+    x += w + MIN_LEAF_GAP;
+  }
+
+  // Inner nodes: centered over their children
+  for (let lv = leafLevel - 1; lv >= 0; lv--) {
+    for (const node of levels[lv]) {
+      if (!node.children.length) {
+        pos.set(node, { x: 20, y: lv * (NODE_H + LEVEL_GAP) + 20 });
+        continue;
+      }
+      const firstChild = pos.get(node.children[0]);
+      const lastChild = pos.get(node.children[node.children.length - 1]);
+      const childW = nodeWidth(node.children[node.children.length - 1]);
+      const centerX = (firstChild.x + lastChild.x + childW) / 2 - nodeWidth(node) / 2;
+      pos.set(node, { x: centerX, y: lv * (NODE_H + LEVEL_GAP) + 20 });
+    }
+  }
+
+  // Calculate total canvas size
+  let maxX = 0, maxY = 0;
+  for (const [, p] of pos) {
+    maxX = Math.max(maxX, p.x + 200);
+    maxY = Math.max(maxY, p.y + NODE_H + 40);
+  }
+
+  return { pos, levels, maxX, maxY };
+}
+
+function render() {
+  if (tree.countKeys() === 0) {
+    document.getElementById('empty-state').style.display = 'flex';
+    canvas.width = 1;
+    canvas.height = 1;
+    updateStats();
+    return;
+  }
+  document.getElementById('empty-state').style.display = 'none';
+
+  const { pos, maxX, maxY } = layoutTree(tree.root);
+  const wrap = document.getElementById('canvas-wrap');
+  const wrapW = Math.max(wrap.clientWidth, maxX + 40);
+
+  canvas.width = wrapW;
+  canvas.height = maxY + 20;
+
+  // Background
+  ctx.fillStyle = T.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grid
+  ctx.strokeStyle = T.gridLine;
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < canvas.width; gx += 40) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+  }
+  for (let gy = 0; gy < canvas.height; gy += 40) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+  }
+
+  // Draw connections
+  drawConnections(tree.root, pos);
+
+  // Draw leaf-chain arrows
+  drawLeafChain(pos);
+
+  // Draw nodes
+  drawNodes(tree.root, pos);
+
+  updateStats();
+}
+
+function drawConnections(node, pos) {
+  if (node.isLeaf) return;
+  const p = pos.get(node);
+  const nw = nodeWidth(node);
+  for (let i = 0; i < node.children.length; i++) {
+    const child = node.children[i];
+    const cp = pos.get(child);
+    const cw = nodeWidth(child);
+
+    ctx.save();
+    ctx.strokeStyle = T.connLine;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([]);
+
+    const fromX = p.x + (i / node.children.length + 1 / (2 * node.children.length)) * nw;
+    const fromY = p.y + NODE_H;
+    const toX = cp.x + cw / 2;
+    const toY = cp.y;
+
+    ctx.beginPath();
+    ctx.moveTo(fromX, fromY);
+    ctx.bezierCurveTo(fromX, fromY + 20, toX, toY - 20, toX, toY);
+    ctx.stroke();
+
+    // Arrow
+    ctx.fillStyle = T.connArrow;
+    ctx.beginPath();
+    ctx.moveTo(toX, toY - 1);
+    ctx.lineTo(toX - 4, toY - 8);
+    ctx.lineTo(toX + 4, toY - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    drawConnections(child, pos);
+  }
+}
+
+function drawLeafChain(pos) {
+  let node = tree.root;
+  while (!node.isLeaf) node = node.children[0];
+  while (node && node.next) {
+    const p = pos.get(node);
+    const np = pos.get(node.next);
+    if (!p || !np) { node = node.next; continue; }
+    const nw = nodeWidth(node);
+    ctx.save();
+    ctx.strokeStyle = T.leafChain;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(p.x + nw, p.y + NODE_H / 2);
+    ctx.lineTo(np.x, np.y + NODE_H / 2);
+    ctx.stroke();
+    // Arrow
+    ctx.setLineDash([]);
+    ctx.fillStyle = T.leafArrow;
+    ctx.beginPath();
+    ctx.moveTo(np.x + 1, np.y + NODE_H / 2);
+    ctx.lineTo(np.x - 6, np.y + NODE_H / 2 - 4);
+    ctx.lineTo(np.x - 6, np.y + NODE_H / 2 + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    node = node.next;
+  }
+}
+
+function drawNodes(node, pos) {
+  const p = pos.get(node);
+  if (!p) return;
+  drawNode(node, p.x, p.y);
+  if (!node.isLeaf) node.children.forEach(c => drawNodes(c, pos));
+}
+
+function drawNode(node, x, y) {
+  const isHl = highlightNodes.has(node.id);
+  const hlKeys = highlightKeys.get(node.id) || new Set();
+  const nw = nodeWidth(node);
+
+  ctx.save();
+
+  // Shadow
+  ctx.shadowColor = isHl ? T.shadowHl : T.shadow;
+  ctx.shadowBlur = isHl ? 16 : 8;
+  ctx.shadowOffsetY = 2;
+
+  // Node background
+  let bgColor = node.isLeaf ? T.leafBg : T.innerBg;
+  let borderColor = node.isLeaf ? T.leafBorder : T.innerBorder;
+
+  if (isHl && highlightType === 'notfound') {
+    bgColor = T.notfoundBg;
+    borderColor = T.notfoundBorder;
+  } else if (isHl) {
+    bgColor = T.hlBg;
+    borderColor = T.hlBorder;
+  }
+
+  roundRect(ctx, x, y, nw, NODE_H, CORNER, bgColor, borderColor, isHl ? 2 : 1.5);
+
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+
+  // Keys
+  const keyStart = NODE_PADDING_X;
+  for (let i = 0; i < node.keys.length; i++) {
+    const kx = x + keyStart + i * (KEY_W + 4);
+    const ky = y + NODE_PADDING_Y;
+    const key = node.keys[i];
+    const isKeyHl = hlKeys.has(key);
+
+    // Key background
+    let keyBg = T.keyBgNormal;
+    let keyColor = node.isLeaf ? T.leafKey : T.innerKey;
+    if (isKeyHl) {
+      if (highlightType === 'range') {
+        keyBg = T.hlKeyBg_range;
+        keyColor = T.hlKeyColor_range;
+      } else if (highlightType === 'search') {
+        keyBg = T.hlKeyBg_search;
+        keyColor = T.hlKeyColor_search;
+      } else if (highlightType === 'notfound') {
+        keyBg = T.hlKeyBg_nf;
+        keyColor = T.hlKeyColor_nf;
+      }
+    }
+
+    roundRect(ctx, kx, ky, KEY_W, KEY_H, 4, keyBg, 'transparent', 0);
+
+    ctx.font = 'bold 12px JetBrains Mono, monospace';
+    ctx.fillStyle = keyColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(key), kx + KEY_W / 2, ky + KEY_H / 2);
+
+    // Dividers between keys
+    if (i < node.keys.length - 1) {
+      ctx.strokeStyle = T.divider;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(kx + KEY_W + 2, y + NODE_PADDING_Y + 4);
+      ctx.lineTo(kx + KEY_W + 2, y + NODE_H - NODE_PADDING_Y - 4);
+      ctx.stroke();
+    }
+  }
+
+  // Label for inner vs leaf
+  ctx.font = '9px JetBrains Mono, monospace';
+  ctx.fillStyle = T.nodeLabel;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText(node.isLeaf ? 'L' : 'I', x + nw - 5, y + 4);
+
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r, fill, stroke, lineWidth) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke && lineWidth > 0) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
+}
+
+// ==============================
+//  UI Logic
+// ==============================
+
+function adj(field, delta) {
+  const ids = { ins: 'ins-val', del: 'del-val', srch: 'srch-val', rlo: 'rlo-val', rhi: 'rhi-val', bulk: 'bulk-val' };
+  const el = document.getElementById(ids[field]);
+  el.value = Math.max(0, Math.min(999, parseInt(el.value || 0) + delta));
+}
+
+function setOrder(n, btn) {
+  ORDER = n;
+  document.querySelectorAll('.order-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('stat-order').textContent = n;
+  tree = new BPlusTree(n);
+  clearHighlight();
+  render();
+  addHistory('reset', `Order changed to ${n}, tree reset`);
+  setStatus('info', `Tree order set to ${n}. Tree has been reset.`);
+}
+
+function insertKey() {
+  const val = parseInt(document.getElementById('ins-val').value);
+  if (isNaN(val)) return;
+  clearHighlight();
+  const before = tree.countKeys();
+  tree.insert(val);
+  const after = tree.countKeys();
+  if (after > before) {
+    setStatus('ok', `Inserted key ${val} successfully`);
+    addHistory('insert', `Inserted ${val}`);
+  } else {
+    setStatus('warn', `Key ${val} already exists in the tree`);
+    addHistory('insert', `${val} already exists`);
+  }
+  render();
+}
+
+function deleteKey() {
+  const val = parseInt(document.getElementById('del-val').value);
+  if (isNaN(val)) return;
+  clearHighlight();
+  const deleted = tree.delete(val);
+  if (deleted) {
+    setStatus('ok', `Deleted key ${val} successfully`);
+    addHistory('delete', `Deleted ${val}`);
+  } else {
+    // Highlight search path as not found
+    const path = tree.searchPath(val);
+    highlightNodes = new Set(path.map(n => n.id));
+    highlightType = 'notfound';
+    setStatus('err', `Key ${val} not found in the tree`);
+    addHistory('delete', `${val} not found`);
+  }
+  render();
+}
+
+function searchKey() {
+  const val = parseInt(document.getElementById('srch-val').value);
+  if (isNaN(val)) return;
+  clearHighlight();
+  const path = tree.searchPath(val);
+  const found = tree.search(val);
+
+  highlightNodes = new Set(path.map(n => n.id));
+
+  if (found) {
+    highlightKeys.set(found.id, new Set([val]));
+    highlightType = 'search';
+    setStatus('ok', `Key ${val} found! Path length: ${path.length}`);
+    addHistory('search', `Found ${val} in ${path.length} steps`);
+  } else {
+    highlightType = 'notfound';
+    setStatus('err', `Key ${val} not found in the tree`);
+    addHistory('search', `${val} not found`);
+  }
+  render();
+}
+
+function findRange() {
+  const lo = parseInt(document.getElementById('rlo-val').value);
+  const hi = parseInt(document.getElementById('rhi-val').value);
+  if (isNaN(lo) || isNaN(hi) || lo > hi) {
+    setStatus('warn', 'Invalid range — lo must be ≤ hi');
+    return;
+  }
+  clearHighlight();
+  const results = tree.rangeSearch(lo, hi);
+
+  // Highlight all leaf nodes that contain matching keys
+  let node = tree.root;
+  while (!node.isLeaf) node = node.children[0];
+  while (node) {
+    const matches = new Set(node.keys.filter(k => k >= lo && k <= hi));
+    if (matches.size > 0) {
+      highlightNodes.add(node.id);
+      highlightKeys.set(node.id, matches);
+    }
+    if (node.keys[node.keys.length - 1] > hi) break;
+    node = node.next;
+  }
+  highlightType = 'range';
+
+  if (results.length > 0) {
+    setStatus('ok', `Range [${lo}, ${hi}]: found ${results.length} key(s) → [${results.join(', ')}]`);
+    addHistory('find', `[${lo}–${hi}] → ${results.length} keys: ${results.join(', ')}`);
+  } else {
+    setStatus('warn', `Range [${lo}, ${hi}]: no keys found`);
+    addHistory('find', `[${lo}–${hi}] → empty`);
+  }
+  render();
+}
+
+function clearHighlight() {
+  highlightNodes = new Set();
+  highlightKeys = new Map();
+  highlightType = 'none';
+}
+
+let playTimer = null;
+let playQueue = [];
+
+function playInsertions() {
+  if (playTimer) { clearTimeout(playTimer); playTimer = null; return; }
+  const keys = [];
+  for (let i = 0; i < 15; i++) keys.push(Math.floor(Math.random() * 90) + 1);
+  playQueue = keys;
+  function step() {
+    if (!playQueue.length) return;
+    const k = playQueue.shift();
+    tree.insert(k);
+    clearHighlight();
+    render();
+    setStatus('info', `Playing... inserting ${k}`);
+    playTimer = setTimeout(step, 600);
+  }
+  addHistory('insert', `Playing ${keys.length} random insertions`);
+  step();
+}
+
+function insertBatch() {
+  const raw = document.getElementById('batch-val').value;
+  if (!raw.trim()) { setStatus('warn', 'Input kosong — masukkan angka dulu'); return; }
+
+  // Parse: split by comma, semicolon, whitespace, or newline
+  const tokens = raw.split(/[\s,;]+/).filter(Boolean);
+  const valid = [], invalid = [], duplicates = [];
+
+  clearHighlight();
+  for (const t of tokens) {
+    const n = parseInt(t);
+    if (isNaN(n) || n < 0 || n > 9999) { invalid.push(t); continue; }
+    const before = tree.countKeys();
+    tree.insert(n);
+    if (tree.countKeys() > before) valid.push(n);
+    else duplicates.push(n);
+  }
+
+  render();
+
+  let msg = '';
+  if (valid.length)      msg += `✓ Inserted ${valid.length} key(s): [${valid.join(', ')}]. `;
+  if (duplicates.length) msg += `⚠ Skipped ${duplicates.length} duplicate(s): [${duplicates.join(', ')}]. `;
+  if (invalid.length)    msg += `✗ Invalid token(s): [${invalid.join(', ')}].`;
+
+  const type = invalid.length && !valid.length ? 'err' : valid.length ? 'ok' : 'warn';
+  setStatus(type, msg.trim());
+  if (valid.length) addHistory('insert', `Batch: [${valid.join(', ')}]`);
+  if (duplicates.length) addHistory('insert', `Skipped duplicates: [${duplicates.join(', ')}]`);
+
+  document.getElementById('batch-val').value = '';
+}
+
+function insertRandom() {
+  const n = parseInt(document.getElementById('bulk-val').value) || 8;
+  clearHighlight();
+  const keys = [];
+  for (let i = 0; i < n; i++) {
+    const k = Math.floor(Math.random() * 90) + 1;
+    tree.insert(k);
+    keys.push(k);
+  }
+  render();
+  setStatus('ok', `Inserted ${n} random keys: [${keys.join(', ')}]`);
+  addHistory('insert', `Bulk: ${keys.join(', ')}`);
+}
+
+function resetTree() {
+  tree = new BPlusTree(ORDER);
+  clearHighlight();
+  render();
+  setStatus('info', 'Tree reset');
+  addHistory('reset', `Tree reset (order ${ORDER})`);
+}
+
+function updateStats() {
+  document.getElementById('stat-keys').textContent = tree.countKeys();
+  document.getElementById('stat-nodes').textContent = tree.countKeys() > 0 ? tree.countNodes() : 0;
+  document.getElementById('stat-height').textContent = tree.countKeys() > 0 ? tree.height() : 0;
+}
+
+function setStatus(type, msg) {
+  const dot = document.getElementById('status-dot');
+  dot.className = 'status-dot ' + type;
+  document.getElementById('status-text').textContent = msg;
+}
+
+let historyItems = [];
+
+function addHistory(op, msg) {
+  const now = new Date();
+  const time = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  historyItems.unshift({ op, msg, time });
+  if (historyItems.length > 50) historyItems.pop();
+  const list = document.getElementById('history-list');
+  list.innerHTML = historyItems.map(item => `
+    <div class="history-item">
+      <span class="history-time">${item.time}</span>
+      <span class="history-op op-${item.op}">${item.op.toUpperCase()}</span>
+      <span class="history-msg">${item.msg}</span>
+    </div>
+  `).join('');
+}
+
+// ---- Export PNG ----
+function exportPNG() {
+  if (tree.countKeys() === 0) {
+    setStatus('warn', 'Nothing to export — tree is empty');
+    return;
+  }
+  // Re-render onto a fresh canvas with white-ish background for export
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = canvas.width + 60;
+  offCanvas.height = canvas.height + 100;
+  const offCtx = offCanvas.getContext('2d');
+
+  // Background
+  offCtx.fillStyle = T.exportBg;
+  offCtx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+
+  // Grid
+  offCtx.strokeStyle = T.gridLine;
+  offCtx.lineWidth = 1;
+  for (let x = 0; x < offCanvas.width; x += 40) {
+    offCtx.beginPath(); offCtx.moveTo(x, 0); offCtx.lineTo(x, offCanvas.height); offCtx.stroke();
+  }
+  for (let y = 0; y < offCanvas.height; y += 40) {
+    offCtx.beginPath(); offCtx.moveTo(0, y); offCtx.lineTo(offCanvas.width, y); offCtx.stroke();
+  }
+
+  // Title
+  offCtx.font = 'bold 16px JetBrains Mono, monospace';
+  offCtx.fillStyle = T.exportText;
+  offCtx.textAlign = 'left';
+  offCtx.textBaseline = 'top';
+  offCtx.fillText(`B⁺ Tree — Order ${ORDER}`, 30, 20);
+
+  offCtx.font = '11px JetBrains Mono, monospace';
+  offCtx.fillStyle = T.exportSub;
+  offCtx.fillText(`Keys: ${tree.countKeys()}   Nodes: ${tree.countNodes()}   Height: ${tree.height()}`, 30, 44);
+
+  // Copy tree canvas
+  offCtx.drawImage(canvas, 30, 70);
+
+  const link = document.createElement('a');
+  link.download = `bplus-tree-order${ORDER}-${Date.now()}.png`;
+  link.href = offCanvas.toDataURL('image/png');
+  link.click();
+  setStatus('ok', 'PNG exported successfully!');
+  addHistory('search', 'Exported to PNG');
+}
+
+// ---- Click on canvas to delete key ----
+canvas.addEventListener('click', function(e) {
+  if (tree.countKeys() === 0) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const { pos } = layoutTree(tree.root);
+  // Find which key was clicked
+  let clickedKey = null;
+
+  function findClick(node) {
+    const p = pos.get(node);
+    if (!p) return;
+    const nw = nodeWidth(node);
+    const kStart = NODE_PADDING_X;
+    for (let i = 0; i < node.keys.length; i++) {
+      const kx = p.x + kStart + i * (KEY_W + 4);
+      const ky = p.y + NODE_PADDING_Y;
+      if (mx >= kx && mx <= kx + KEY_W && my >= ky && my <= ky + KEY_H) {
+        clickedKey = node.keys[i];
+        return true;
+      }
+    }
+    if (!node.isLeaf) {
+      for (const c of node.children) {
+        if (findClick(c)) return true;
+      }
+    }
+    return false;
+  }
+
+  findClick(tree.root);
+  if (clickedKey !== null) {
+    document.getElementById('del-val').value = clickedKey;
+    tree.delete(clickedKey);
+    clearHighlight();
+    render();
+    setStatus('ok', `Clicked to delete key ${clickedKey}`);
+    addHistory('delete', `Clicked → deleted ${clickedKey}`);
+  }
+});
+
+// Tooltip on hover
+canvas.addEventListener('mousemove', function(e) {
+  const tt = document.getElementById('tooltip');
+  if (tree.countKeys() === 0) { tt.classList.remove('show'); return; }
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const { pos } = layoutTree(tree.root);
+  let found = false;
+
+  function findHover(node) {
+    const p = pos.get(node);
+    if (!p) return;
+    const nw = nodeWidth(node);
+    const kStart = NODE_PADDING_X;
+    for (let i = 0; i < node.keys.length; i++) {
+      const kx = p.x + kStart + i * (KEY_W + 4);
+      const ky = p.y + NODE_PADDING_Y;
+      if (mx >= kx && mx <= kx + KEY_W && my >= ky && my <= ky + KEY_H) {
+        tt.textContent = `Key: ${node.keys[i]} — Click to delete`;
+        tt.style.left = (e.clientX + 12) + 'px';
+        tt.style.top = (e.clientY - 28) + 'px';
+        tt.classList.add('show');
+        canvas.style.cursor = 'pointer';
+        found = true;
+        return true;
+      }
+    }
+    if (!node.isLeaf) {
+      for (const c of node.children) { if (findHover(c)) return true; }
+    }
+    return false;
+  }
+
+  findHover(tree.root);
+  if (!found) {
+    tt.classList.remove('show');
+    canvas.style.cursor = 'default';
+  }
+});
+
+canvas.addEventListener('mouseleave', function() {
+  document.getElementById('tooltip').classList.remove('show');
+});
+
+// Resize handler
+window.addEventListener('resize', () => render());
+
+render();
+setStatus('info', 'Ready — insert keys to build the B+ Tree');
+</script>
+</body>
+</html>
